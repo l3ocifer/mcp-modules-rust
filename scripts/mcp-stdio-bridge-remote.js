@@ -10,6 +10,8 @@ const readline = require('readline');
 
 // Use environment variable or default to remote URL
 const MCP_SERVER_URL = process.env.MCP_SERVER_URL || 'https://mcp.leopaska.xyz';
+const MCP_USERNAME = process.env.MCP_USERNAME || 'lpask001';
+const MCP_PASSWORD = process.env.MCP_PASSWORD || '';
 
 // Create readline interface for stdio
 const rl = readline.createInterface({
@@ -24,16 +26,24 @@ function sendToMCPServer(data) {
     const postData = JSON.stringify(data);
     
     const url = new URL(MCP_SERVER_URL);
+    const headers = {
+      'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(postData),
+      'User-Agent': 'MCP-Stdio-Bridge/1.0'
+    };
+
+    // Add basic auth if credentials are provided
+    if (MCP_USERNAME && MCP_PASSWORD) {
+      const auth = Buffer.from(`${MCP_USERNAME}:${MCP_PASSWORD}`).toString('base64');
+      headers['Authorization'] = `Basic ${auth}`;
+    }
+
     const options = {
       hostname: url.hostname,
       port: url.port || 443,
       path: url.pathname || '/',
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(postData),
-        'User-Agent': 'MCP-Stdio-Bridge/1.0'
-      }
+      headers: headers
     };
 
     const req = https.request(options, (res) => {

@@ -1,12 +1,14 @@
 {
   "mcpServers": {
-    "devops-mcp-rust": {
+    "devops-mcp-rust-remote": {
       "command": "node",
       "args": [
         "/path/to/mcp-modules-rust/scripts/mcp-stdio-bridge-remote.js"
       ],
       "env": {
-        "MCP_SERVER_URL": "https://mcp.leopaska.xyz"
+        "MCP_SERVER_URL": "https://mcp.leopaska.xyz",
+        "MCP_USERNAME": "lpask001",
+        "MCP_PASSWORD": "your-password-here"
       }
     }
   }
