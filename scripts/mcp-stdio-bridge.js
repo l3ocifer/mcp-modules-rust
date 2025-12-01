@@ -8,7 +8,9 @@
 const http = require('http');
 const readline = require('readline');
 
-const MCP_SERVER_URL = 'http://localhost:8890';
+// Use environment variable or default to localhost:8890
+const MCP_SERVER_URL = process.env.MCP_SERVER_URL || 'http://localhost:8890';
+const url = new URL(MCP_SERVER_URL);
 
 // Create readline interface for stdio
 const rl = readline.createInterface({
@@ -23,9 +25,9 @@ function sendToMCPServer(data) {
     const postData = JSON.stringify(data);
     
     const options = {
-      hostname: 'localhost',
-      port: 8890,
-      path: '/',
+      hostname: url.hostname,
+      port: url.port || (url.protocol === 'https:' ? 443 : 80),
+      path: url.pathname || '/',
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -42,10 +44,14 @@ function sendToMCPServer(data) {
       
       res.on('end', () => {
         try {
+          if (res.statusCode !== 200) {
+            reject(new Error(`HTTP ${res.statusCode}: ${responseData}`));
+            return;
+          }
           const response = JSON.parse(responseData);
           resolve(response);
         } catch (error) {
-          reject(new Error(`Failed to parse response: ${error.message}`));
+          reject(new Error(`Failed to parse response: ${error.message}, body: ${responseData.substring(0, 200)}`));
         }
       });
     });
@@ -61,25 +67,37 @@ function sendToMCPServer(data) {
 
 // Handle incoming lines from stdin (Cursor)
 rl.on('line', async (line) => {
+  let requestId = undefined;
   try {
     // Parse the JSON-RPC request from Cursor
     const request = JSON.parse(line.trim());
+    requestId = request.id; // Preserve ID for error responses
     
     // Forward to our HTTP MCP server
     const response = await sendToMCPServer(request);
     
+    // Ensure response has the same ID as request (if request had one)
+    if (response && requestId !== undefined && requestId !== null) {
+      response.id = requestId;
+    }
+    
     // Send response back to Cursor via stdout
     console.log(JSON.stringify(response));
   } catch (error) {
-    // Send error response back to Cursor
+    // Send error response back to Cursor with proper ID (only if we have one)
     const errorResponse = {
       jsonrpc: "2.0",
-      id: null,
       error: {
         code: -32603,
         message: `Bridge error: ${error.message}`
       }
     };
+    
+    // Only add id field if we have a valid ID (not null/undefined)
+    if (requestId !== undefined && requestId !== null) {
+      errorResponse.id = requestId;
+    }
+    
     console.log(JSON.stringify(errorResponse));
   }
 });

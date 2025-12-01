@@ -43,7 +43,8 @@ function sendToMCPServer(data) {
       port: url.port || 443,
       path: url.pathname || '/',
       method: 'POST',
-      headers: headers
+      headers: headers,
+      rejectUnauthorized: true
     };
 
     const req = https.request(options, (res) => {
@@ -55,10 +56,14 @@ function sendToMCPServer(data) {
       
       res.on('end', () => {
         try {
+          if (res.statusCode !== 200) {
+            reject(new Error(`HTTP ${res.statusCode}: ${responseData}`));
+            return;
+          }
           const response = JSON.parse(responseData);
           resolve(response);
         } catch (error) {
-          reject(new Error(`Failed to parse response: ${error.message}`));
+          reject(new Error(`Failed to parse response: ${error.message}, body: ${responseData.substring(0, 200)}`));
         }
       });
     });
@@ -74,20 +79,27 @@ function sendToMCPServer(data) {
 
 // Handle incoming lines from stdin (Cursor)
 rl.on('line', async (line) => {
+  let requestId = null;
   try {
     // Parse the JSON-RPC request from Cursor
     const request = JSON.parse(line.trim());
+    requestId = request.id; // Preserve ID for error responses
     
     // Forward to our remote MCP server
     const response = await sendToMCPServer(request);
     
+    // Ensure response has the same ID as request
+    if (response && !response.id && requestId !== undefined) {
+      response.id = requestId;
+    }
+    
     // Send response back to Cursor via stdout
     console.log(JSON.stringify(response));
   } catch (error) {
-    // Send error response back to Cursor
+    // Send error response back to Cursor with proper ID
     const errorResponse = {
       jsonrpc: "2.0",
-      id: null,
+      id: requestId !== null ? requestId : undefined,
       error: {
         code: -32603,
         message: `Bridge error: ${error.message}`
